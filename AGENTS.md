@@ -4,6 +4,7 @@
 - DeskTiles shows information tiles on the Windows 11 desktop with a Win32 app written in Rust. The release target is `x86_64-pc-windows-msvc`. `src/win` holds the Windows code; the rest of `src` is platform-independent and tested on any system.
 - It shares its look and technical design with DeskSpace. Keep the two alike, and don't put DeskTiles code into DeskSpace.
 - Each tile is a picture behind the icons and a nearly transparent window in front that takes the mouse. Read the comments in `src/win/desktop.rs` before changing how they are layered: Windows builds differ, and calls can succeed without anything appearing.
+- DeskTiles finds the Spaces of DeskSpace by the window class `DeskSpaceGrip`, and never changes its windows or files.
 - Do not commit build outputs, layout files, calendar links or credentials.
 
 ## Documentation

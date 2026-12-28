@@ -1,4 +1,4 @@
-# DeskTiles
+# <img width="40" alt="" src="docs/icon.png" /> DeskTiles
 
 Clock, weather, calendar and system tiles for the Windows 11 desktop. DeskTiles is a companion to [DeskSpace](https://github.com/TR3P/DeskSpace) and shares its look and its way of drawing behind your desktop icons.
 
@@ -36,7 +36,11 @@ The file is not signed, so Windows may show a SmartScreen warning. The [release 
 
 The menu of the notification-area icon also has Start with Windows, Remove all tiles, the layout folder and Exit.
 
-Tiles snap to display edges and to each other, with the same guides as Spaces in DeskSpace. They can't overlap each other. DeskTiles and DeskSpace can run side by side, but neither knows where the other one has put things.
+Tiles snap to display edges and to each other, with the same guides as Spaces in DeskSpace. They can't overlap each other.
+
+### Together with DeskSpace
+
+Both apps can run at the same time. Tiles treat Spaces like other tiles: they snap to them and can't cover them. If a Space is drawn or moved over a tile, the tile moves to the nearest free spot. It becomes smaller if there is no room for its full size, and stays in place if there is no room at all. The two apps have their own hotkeys, settings and icons. DeskTiles is the one with four tiles, one of them yellow.
 
 ### Customize
 

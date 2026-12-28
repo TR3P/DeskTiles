@@ -22,6 +22,12 @@ The automated tests cover the layout file, placement, drawing, weather and calen
 - System: compare every number with Task Manager under load. Try a PC with two graphics cards, a laptop, and a PC without a temperature sensor.
 - With all tiles hidden, DeskTiles uses no CPU time.
 
+## Next to DeskSpace
+- Start either app first, and both at sign-in. New tiles avoid the Spaces.
+- Drag a tile against and onto a Space: it snaps, and doesn't cover it. Move, resize and draw a Space over tiles: they move away once the mouse button is up.
+- Headers of Spaces, icons in Spaces, and both sets of hotkeys and menus keep working. Hide and show each app.
+- Fill the desktop with one Space: tiles stay visible and can still be dragged.
+
 ## The rest
 - Ctrl+Alt+T, every item of the notification-area menu, and Start with Windows after signing out and in.
-- Mixed scaling, and disconnecting and reconnecting a display. DeskSpace running at the same time.
+- Mixed scaling, and disconnecting and reconnecting a display.

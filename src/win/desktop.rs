@@ -48,6 +48,10 @@ impl Desktop {
             let progman = FindWindowW(w!("Progman"), None).ok()?;
             // Explorer is still starting.
             Self::icon_window(progman)?;
+            // DeskSpace has already prepared the desktop. Doing it again could disturb its windows.
+            if let Some(d) = Self::locate(progman).filter(|d| !d.spaces().is_empty()) {
+                return Some(d);
+            }
             // Asks Explorer to separate the icons from the wallpaper. Without this, the icon
             // window can be opaque and hide everything behind it.
             for l in [0, 1] {
@@ -131,13 +135,52 @@ impl Desktop {
         (p.x, p.y)
     }
 
+    /// The places of the Spaces that DeskSpace shows, in screen pixels. Each has a grip of its full
+    /// size, beside the icon window or in it.
+    pub fn spaces(&self) -> Vec<Rect> {
+        let mut out = Vec::new();
+        for parent in [self.host, self.icons] {
+            let mut last = None;
+            while let Ok(grip) = unsafe { FindWindowExW(Some(parent), last, w!("DeskSpaceGrip"), None) } {
+                if unsafe { IsWindowVisible(grip) }.as_bool() {
+                    out.push(window_rect(grip));
+                }
+                last = Some(grip);
+                if out.len() > 500 {
+                    break;
+                }
+            }
+        }
+        out.sort_by_key(|r| (r.x, r.y, r.w, r.h));
+        out
+    }
+
+    /// Whether the glass of a Space lies over ours. DeskSpace accepts any place behind the icons,
+    /// so moving ours above it starts no contest.
+    fn is_under_a_space(&self, glass: HWND) -> bool {
+        let (here, mut at) = (window_rect(glass), glass);
+        for _ in 0..500 {
+            let Ok(next) = (unsafe { GetWindow(at, GW_HWNDPREV) }) else { break };
+            at = next;
+            if at == self.icons {
+                break;
+            }
+            if class_name(at) == "DeskSpacePanel" && window_rect(at).overlap_area(&here) > 0 {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Puts the glass right behind the icons and the grip in front, unless they already are.
     pub fn stack(&self, glass: HWND, grip: HWND) {
         if self.glass_parent == self.host {
-            if !self.is_behind_icons(glass) {
+            if !self.is_behind_icons(glass) || self.is_under_a_space(glass) {
                 restack(glass, self.icons);
             }
-        } else if self.siblings_below(glass).is_empty() && unsafe { GetWindow(glass, GW_HWNDPREV) }.is_ok() {
+        } else if self.is_under_a_space(glass)
+            || self.siblings_below(glass).is_empty() && unsafe { GetWindow(glass, GW_HWNDPREV) }.is_ok()
+        {
             restack(glass, HWND_TOP);
         }
         let front = if self.grip_parent == self.host {
@@ -161,15 +204,11 @@ impl Desktop {
         let mut list = |parent: HWND, indent: &str| {
             let mut next = unsafe { GetWindow(parent, GW_CHILD) };
             while let Ok(w) = next {
-                let mut name = [0u16; 64];
-                unsafe { GetClassNameW(w, &mut name) };
                 let (style, ex) = unsafe { (GetWindowLongPtrW(w, GWL_STYLE), GetWindowLongPtrW(w, GWL_EXSTYLE)) };
-                let mut r = RECT::default();
-                unsafe { _ = GetWindowRect(w, &mut r) };
                 out += &format!(
                     "{indent}{w:?} {} style={style:x} ex={ex:x} {:?}\n",
-                    from_wide(&name),
-                    to_rect(r)
+                    class_name(w),
+                    window_rect(w)
                 );
                 next = unsafe { GetWindow(w, GW_HWNDNEXT) };
             }
@@ -194,6 +233,18 @@ impl Desktop {
         }
         out
     }
+}
+
+fn class_name(hwnd: HWND) -> String {
+    let mut name = [0u16; 64];
+    unsafe { GetClassNameW(hwnd, &mut name) };
+    from_wide(&name)
+}
+
+fn window_rect(hwnd: HWND) -> Rect {
+    let mut r = RECT::default();
+    unsafe { _ = GetWindowRect(hwnd, &mut r) };
+    to_rect(r)
 }
 
 fn restack(hwnd: HWND, after: HWND) {

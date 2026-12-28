@@ -115,6 +115,8 @@ struct Drag {
     /// The display and bounds that the drag started with.
     monitor: Monitor,
     start: Area,
+    /// The Spaces it can't go over. One that it already covers doesn't hold it back.
+    spaces: Vec<Rect>,
     /// Where the Tile goes when the button is released. None if it was not moved.
     to: Option<(Monitor, Placement)>,
 }
@@ -125,6 +127,9 @@ pub struct App {
     pub layout: Layout,
     desktop: Option<Desktop>,
     monitors: Vec<Monitor>,
+    /// Where DeskSpace shows Spaces, and whether the Tiles have made room for them.
+    spaces: Vec<Rect>,
+    made_room: bool,
     wallpaper: Option<Wallpaper>,
     backdrops: Vec<Backdrop>,
     /// Only while the Customize panel is open.
@@ -225,6 +230,8 @@ pub fn run(at_startup: bool) -> Result<()> {
             layout,
             desktop: None,
             monitors: Vec::new(),
+            spaces: Vec::new(),
+            made_room: false,
             wallpaper: None,
             backdrops: Vec::new(),
             small: Vec::new(),
@@ -372,6 +379,7 @@ impl App {
             return self.set_tick();
         }
         self.update_contents();
+        self.watch_spaces();
         self.ticks = self.ticks.wrapping_add(1);
         if self.ticks % 10 == 0 {
             // Finds a new wallpaper from a slideshow, among others.
@@ -379,6 +387,33 @@ impl App {
         }
         if self.ticks % 4 == 0 {
             self.sync(false);
+        }
+    }
+
+    /// Keeps Tiles off the Spaces of DeskSpace, which can appear and move at any time.
+    fn watch_spaces(&mut self) {
+        let spaces = self.desktop.map_or(Vec::new(), |d| d.spaces());
+        // Still being moved, perhaps. The Tiles wait until the Spaces rest.
+        if spaces != self.spaces {
+            self.spaces = spaces;
+            self.made_room = false;
+            return;
+        }
+        let pressed = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0;
+        if !self.made_room && !pressed && !self.busy() {
+            self.make_room();
+            self.sync(false);
+        }
+    }
+
+    fn make_room(&mut self) {
+        self.made_room = true;
+        let mut moved = false;
+        for m in &self.monitors {
+            moved |= geometry::make_room(&mut self.layout, &m.screen(), &spaces_on(m, &self.spaces));
+        }
+        if moved {
+            self.save();
         }
     }
 
@@ -412,6 +447,8 @@ impl App {
             if geometry::reconcile(&mut self.layout, &screens) {
                 self.save();
             }
+            self.spaces = self.desktop.map_or(Vec::new(), |d| d.spaces());
+            self.make_room();
         }
         let wallpaper = wallpaper::current(&self.monitors);
         if self.wallpaper.as_ref() != Some(&wallpaper) {
@@ -517,7 +554,9 @@ impl App {
                 let (col, row) = (i % 12, i / 12);
                 (v.rect.w * (2 * col + 1) / 24, v.rect.h * (2 * row + 1) / 16)
             });
-            grid.filter(|p| desktop.is_exposed(v.rect.x + p.0, v.rect.y + p.1)).collect()
+            let at = |p: &(i32, i32)| (v.rect.x + p.0, v.rect.y + p.1);
+            let free = |(x, y)| desktop.is_exposed(x, y) && !self.spaces.iter().any(|s| s.contains(x, y));
+            grid.filter(|p| free(at(p))).collect()
         };
         let best = self.views.iter().map(|v| (v.id.clone(), v.rect, exposed(v))).max_by_key(|b| b.2.len());
         // Another app covers the Tiles, so there is nothing to see yet.
@@ -871,20 +910,22 @@ impl App {
         self.close_customize();
     }
 
-    /// The other Tiles on a display, shown or not.
-    fn peers(&self, m: &Monitor, except: Option<&str>) -> Vec<Area> {
+    /// What a Tile can't cover on a display: the other Tiles, shown or not, and these Spaces.
+    fn peers(&self, m: &Monitor, except: Option<&str>, spaces: &[Rect]) -> Vec<Area> {
         let here = self.layout.tiles.iter().filter(|s| s.monitor_id == m.id && Some(s.id.as_str()) != except);
-        here.map(|s| s.bounds.clamp(m.width(), m.height())).collect()
+        here.map(|s| s.bounds.clamp(m.width(), m.height())).chain(spaces_on(m, spaces)).collect()
     }
 
     fn start_drag(&mut self, key: isize) {
         self.close_popups();
         let Some((zone, v)) = self.grip_zone(key) else { return };
-        let (start, monitor) = (v.bounds, self.monitor(&v.monitor).cloned());
+        let (start, monitor, r) = (v.bounds, self.monitor(&v.monitor).cloned(), v.rect);
+        self.spaces = self.desktop.map_or(Vec::new(), |d| d.spaces());
+        let spaces = self.spaces.iter().filter(|s| s.overlap_area(&r) == 0).copied().collect();
         // Dragging the button moves the tile too.
         let zone = if zone == Zone::Menu { Zone::Body } else { zone };
         if let Some(monitor) = monitor {
-            self.drag = Some(Drag { key, zone, from: cursor(), monitor, start, to: None });
+            self.drag = Some(Drag { key, zone, from: cursor(), monitor, start, spaces, to: None });
         }
     }
 
@@ -896,11 +937,11 @@ impl App {
         if d.to.is_none() && dx.abs().max(dy.abs()) < 4.0 {
             return;
         }
-        let from = d.from;
+        let (from, spaces) = (d.from, d.spaces.clone());
         let Some(id) = self.view(key).map(|v| v.id.clone()) else { return };
         let (target, placement) = match zone {
             Zone::Resize(sx, sy) => {
-                let peers = self.peers(&source, Some(&id));
+                let peers = self.peers(&source, Some(&id), &spaces);
                 let p = geometry::resize(start, sx, sy, dx, dy, source.width(), source.height(), &peers);
                 // Where it would cover another Tile, it stays at the last size that fits.
                 if peers.iter().any(|o| p.bounds.intersects(o)) {
@@ -912,7 +953,7 @@ impl App {
                 let target = self.monitor_at(now).cloned().unwrap_or_else(|| source.clone());
                 let work = source.work.area();
                 let raw = geometry::drag(start, work, source.scale, target.scale, point(from), point(now));
-                let peers = self.peers(&target, Some(&id));
+                let peers = self.peers(&target, Some(&id), &spaces);
                 let p = geometry::move_to(target.to_local(raw), target.width(), target.height(), &peers);
                 (target, p)
             }
@@ -932,7 +973,7 @@ impl App {
         self.hide_guides();
         let Some((m, p)) = d.to else { return };
         let Some(id) = self.view(d.key).map(|v| v.id.clone()) else { return };
-        let overlaps = self.peers(&m, Some(&id)).iter().any(|o| p.bounds.intersects(o));
+        let overlaps = self.peers(&m, Some(&id), &d.spaces).iter().any(|o| p.bounds.intersects(o));
         if !keep || overlaps {
             return self.settle(d.key, &d.monitor.id, d.start);
         }
@@ -1005,7 +1046,7 @@ impl App {
         let (w, h) = kind.size();
         // A margin keeps new tiles apart.
         const GAP: f64 = 16.0;
-        let peers = self.peers(&m, None);
+        let peers = self.peers(&m, None, &self.spaces);
         let around: Vec<Area> = peers.iter().map(|p| Area::new(p.x - GAP, p.y - GAP, p.w + 2.0 * GAP, p.h + 2.0 * GAP)).collect();
         let corner = Area::new(m.width() - w - GAP, GAP, w, h);
         let spot = |taken: &[Area]| geometry::nearest_free(corner, m.width(), m.height(), taken);
@@ -1113,6 +1154,12 @@ impl App {
         );
         Some((zone, v))
     }
+}
+
+/// The Spaces on a display, from the corner of its work area.
+fn spaces_on(m: &Monitor, spaces: &[Rect]) -> Vec<Area> {
+    let here = spaces.iter().filter(|s| s.overlap_area(&m.work) > 0);
+    here.map(|s| m.to_local(s.area())).collect()
 }
 
 /// The options of a tile that nothing is known about yet.

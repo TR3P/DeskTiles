@@ -364,6 +364,38 @@ pub fn reconcile(layout: &mut Layout, screens: &[Screen]) -> bool {
     changed
 }
 
+/// Moves Tiles on a display off the Spaces of DeskSpace, to the nearest free spot. One that fits
+/// nowhere is made smaller, and stays where it is if that doesn't help. Returns whether anything
+/// changed.
+pub fn make_room(layout: &mut Layout, screen: &Screen, spaces: &[Area]) -> bool {
+    const GAP: f64 = 16.0;
+    let grow = |a: &Area, by: f64| Area::new(a.x - by, a.y - by, a.w + 2.0 * by, a.h + 2.0 * by);
+    let mut changed = false;
+    for i in 0..layout.tiles.len() {
+        let tile = &layout.tiles[i];
+        if tile.monitor_id != screen.id {
+            continue;
+        }
+        let b = tile.bounds.clamp(screen.width, screen.height);
+        // Edges are rounded to pixels, so touching is not covering.
+        if !spaces.iter().any(|s| b.intersects(&grow(s, -1.0))) {
+            continue;
+        }
+        let others = layout.tiles.iter().enumerate().filter(|(j, t)| *j != i && t.monitor_id == screen.id);
+        let tight: Vec<Area> = others.map(|(_, t)| t.bounds.clamp(screen.width, screen.height)).chain(spaces.iter().copied()).collect();
+        let roomy: Vec<Area> = tight.iter().map(|a| grow(a, GAP)).collect();
+        let spot = [1.0, 0.8, 0.65, 0.5].into_iter().find_map(|k| {
+            let size = Area { w: (b.w * k).max(b.w.min(MIN_WIDTH)), h: (b.h * k).max(b.h.min(MIN_HEIGHT)), ..b };
+            [&roomy, &tight].into_iter().find_map(|taken| nearest_free(size, screen.width, screen.height, taken))
+        });
+        if let Some(b) = spot {
+            layout.tiles[i].bounds = b;
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// The Tiles to show on a display, as IDs and bounds. One that would cover another stays hidden,
 /// and its saved place is kept.
 pub fn visible(layout: &Layout, screen: &Screen) -> Vec<(String, Area)> {
@@ -469,6 +501,31 @@ mod tests {
         let b = nearest_free(a(120, 120, 226, 156), 1000.0, 700.0, &avoid).unwrap();
         assert!(!b.intersects(&avoid[0]) && b.right() <= 1000.0 && b.bottom() <= 700.0);
         assert_eq!(nearest_free(a(0, 0, 226, 156), 226.0, 156.0, &[a(0, 0, 226, 156)]), None);
+    }
+
+    #[test]
+    fn tiles_make_room_for_spaces() {
+        let screen = Screen { id: "s".into(), width: W, height: H, primary: true };
+        let tile = |b| Tile { monitor_id: "s".into(), bounds: b, ..Default::default() };
+        let start = Layout { tiles: vec![tile(a(800, 100, 300, 250)), tile(a(400, 100, 300, 250))], ..Default::default() };
+        // Touching is fine, and so is a Space elsewhere.
+        let mut l = start.clone();
+        assert!(!make_room(&mut l, &screen, &[a(1100, 100, 100, 250), a(0, 500, 300, 200)]));
+        assert_eq!(l, start);
+        // Only the covered one moves, and keeps its size and a gap.
+        let space = a(900, 0, 300, 400);
+        assert!(make_room(&mut l, &screen, &[space]));
+        assert_eq!(l.tiles[1], start.tiles[1]);
+        let b = l.tiles[0].bounds;
+        assert!(!b.intersects(&space) && !b.intersects(&l.tiles[1].bounds) && (b.w, b.h) == (300.0, 250.0));
+        assert!(!make_room(&mut l, &screen, &[space]));
+        // With little room it shrinks, and with none it stays.
+        let mut l = Layout { tiles: vec![tile(a(800, 100, 300, 250))], ..Default::default() };
+        assert!(make_room(&mut l, &screen, &[a(0, 0, 1000, 800)]));
+        assert!(l.tiles[0].bounds.x >= 1000.0 && l.tiles[0].bounds.w <= 200.0);
+        let mut l = start.clone();
+        assert!(!make_room(&mut l, &screen, &[a(0, 0, 1200, 800)]));
+        assert_eq!(l, start);
     }
 
     #[test]
