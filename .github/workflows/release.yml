@@ -1,0 +1,54 @@
+name: Release
+# Pushing a version tag, such as v0.1.0, builds DeskTiles.exe and publishes it.
+"on":
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Update Rust
+        run: rustup update stable --no-self-update
+      - name: Compare the tag with Cargo.toml
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "The tag is $env:GITHUB_REF_NAME, but Cargo.toml has $version." }
+      - name: Test, build and smoke-test
+        shell: pwsh
+        run: ./scripts/Build-Release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeskTiles-unsigned
+          path: artifacts/release
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: DeskTiles-unsigned
+          path: release
+      - name: Publish the files with the notes from the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd release && tr -d '\r' < DeskTiles.exe.sha256 | sha256sum -c -)
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="## $version " 'index($0, v) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          [[ -s notes.md ]]
+          printf '\nDownload **DeskTiles.exe** for Windows 11 x64 and double-click it. The file is not signed, so Windows may show a SmartScreen warning.\n' >> notes.md
+          title=$(awk -v v="## $version " 'index($0, v) == 1 { print substr($0, 4) }' CHANGELOG.md)
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "DeskTiles $title" --notes-file notes.md

@@ -1,0 +1,17 @@
+/target/
+artifacts/
+.vs/
+.idea/
+*.log
+*.zip
+.env
+.env.*
+*.pfx
+*.p12
+*.snk
+*.pem
+*.key
+layout.json
+original-positions.json
+Thumbs.db
+.DS_Store

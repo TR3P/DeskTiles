@@ -17,9 +17,11 @@ The current version is v0.1.0, a first preview that still needs testing on real 
 
 Add as many tiles as you like, also several of one kind. A tile shows more as you make it bigger.
 
-## Run
+## Download and run
 
-Build `DeskTiles.exe` (see below), save it in a permanent folder and double-click it. It needs no installation. The first time, it puts one tile of each kind at the right of your main display. The file is not signed, so Windows may show a SmartScreen warning.
+**[Download DeskTiles.exe](https://github.com/TR3P/DeskTiles/releases/latest/download/DeskTiles.exe)** for Windows 11 x64, save it in a permanent folder and double-click it. It is a single file and needs no installation. The first time, it puts one tile of each kind at the right of your main display.
+
+The file is not signed, so Windows may show a SmartScreen warning. The [release page](https://github.com/TR3P/DeskTiles/releases/latest) has its SHA-256 checksum, the license notices and older versions.
 
 ## Use
 
@@ -85,6 +87,8 @@ Install Git, PowerShell, [Rust](https://rustup.rs) and the Visual Studio C++ bui
 ```
 
 This runs the tests and builds `artifacts/win-x64/DeskTiles.exe`. `cargo test --lib` runs the layout, drawing, weather and calendar tests on any system. `DeskTiles.exe --preview NAME` writes pictures of all tiles, styles and panels to `NAME-*.bmp` without touching the desktop. The pictures on this page are made that way.
+
+To publish a version, set it in `Cargo.toml`, `Cargo.lock` and `assets/app.manifest`, add it to the changelog, and push a tag such as `v0.1.0`. GitHub then runs the tests, builds the file and publishes it.
 
 ## Project information
 

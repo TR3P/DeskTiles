@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0 — First preview
+
+- Add Clock, Weather, Calendar and System tiles, drawn behind the desktop icons with the Glass, Matte and Outline styles of DeskSpace.
+- Add a Customize panel with what a tile shows, its color, and the look of all tiles.
+- Read the weather from Open-Meteo, and events from iCal links, repeating ones included.
+- Show CPU, RAM, GPU, disk activity, storage, network, GPU temperature, system temperature and battery.
+- Hide and show tiles with Ctrl+Alt+T. Snapping, displays, startup and the layout backup work as in DeskSpace.

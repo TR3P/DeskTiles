@@ -1,0 +1,25 @@
+name: Windows CI
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Update Rust
+        run: rustup update stable --no-self-update
+      - name: Test, build and smoke-test
+        shell: pwsh
+        run: ./scripts/Build-Release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeskTiles-unsigned
+          path: artifacts/release
+          if-no-files-found: error
