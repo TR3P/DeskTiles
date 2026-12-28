@@ -1,12 +1,40 @@
 name: Release
-# Pushing a version tag, such as v0.1.0, builds DeskTiles.exe and publishes it.
+# When a new version reaches main, builds DeskTiles.exe and publishes it. The version is the one in
+# Cargo.toml. A version that was published before is never built or changed again.
 "on":
   push:
-    tags: ["v*.*.*"]
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
 jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.check.outputs.new }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Look for a release of this version
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$tags"; then new=false; else new=true; fi
+          printf 'tag=%s\nnew=%s\n' "$tag" "$new" | tee -a "$GITHUB_OUTPUT"
   build:
+    needs: version
+    if: needs.version.outputs.new == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -14,11 +42,6 @@ jobs:
           persist-credentials: false
       - name: Update Rust
         run: rustup update stable --no-self-update
-      - name: Compare the tag with Cargo.toml
-        shell: pwsh
-        run: |
-          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "The tag is $env:GITHUB_REF_NAME, but Cargo.toml has $version." }
       - name: Test, build and smoke-test
         shell: pwsh
         run: ./scripts/Build-Release.ps1
@@ -28,7 +51,7 @@ jobs:
           path: artifacts/release
           if-no-files-found: error
   publish:
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -43,12 +66,13 @@ jobs:
       - name: Publish the files with the notes from the changelog
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           set -euo pipefail
           (cd release && tr -d '\r' < DeskTiles.exe.sha256 | sha256sum -c -)
-          version=${GITHUB_REF_NAME#v}
+          version=${TAG#v}
           awk -v v="## $version " 'index($0, v) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
           [[ -s notes.md ]]
           printf '\nDownload **DeskTiles.exe** for Windows 11 x64 and double-click it. The file is not signed, so Windows may show a SmartScreen warning.\n' >> notes.md
           title=$(awk -v v="## $version " 'index($0, v) == 1 { print substr($0, 4) }' CHANGELOG.md)
-          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "DeskTiles $title" --notes-file notes.md
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "DeskTiles $title" --notes-file notes.md

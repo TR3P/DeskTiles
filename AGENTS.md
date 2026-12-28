@@ -20,4 +20,4 @@
 - Reading the system must stay cheap: nothing is read while no tile shows it.
 
 ## Releases
-- Pushing a version tag publishes a release. Only do so when the maintainer asked for that release. Never move a published tag or replace its files.
+- Merging a new version in `Cargo.toml` to `main` publishes a release. Say so in the pull request, and only the maintainer merges it. Never move a published tag or replace its files.

@@ -88,7 +88,7 @@ Install Git, PowerShell, [Rust](https://rustup.rs) and the Visual Studio C++ bui
 
 This runs the tests and builds `artifacts/win-x64/DeskTiles.exe`. `cargo test --lib` runs the layout, drawing, weather and calendar tests on any system. `DeskTiles.exe --preview NAME` writes pictures of all tiles, styles and panels to `NAME-*.bmp` without touching the desktop. The pictures on this page are made that way.
 
-To publish a version, set it in `Cargo.toml`, `Cargo.lock` and `assets/app.manifest`, add it to the changelog, and push a tag such as `v0.1.0`. GitHub then runs the tests, builds the file and publishes it.
+To publish a version, set it in `Cargo.toml`, `Cargo.lock` and `assets/app.manifest`, and add it to the changelog. When that reaches `main`, GitHub runs the tests, builds the file and publishes it.
 
 ## Project information
 
