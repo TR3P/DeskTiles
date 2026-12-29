@@ -65,6 +65,9 @@ impl Customize {
     }
 }
 
+const SEARCHING: &str = "Searching…";
+const NOT_FOUND: &str = "No such town was found";
+
 impl App {
     pub fn open_customize(&mut self, id: &str) {
         self.close_popups();
@@ -227,7 +230,7 @@ impl App {
                 c.panel.status.clear();
                 self.apply_look();
             } else {
-                c.panel.status = "Searching…".into();
+                c.panel.status = SEARCHING.into();
                 self.feeds.search(&c.id, text);
             }
             return;
@@ -264,7 +267,7 @@ impl App {
                 self.redraw_tiles(Some(id));
                 String::new()
             }
-            Ok(None) => "No such town was found".into(),
+            Ok(None) => NOT_FOUND.into(),
             Err(e) => e,
         };
         if let Some(c) = self.customize.as_mut().filter(|c| c.id == id) {
@@ -273,10 +276,17 @@ impl App {
         }
     }
 
-    /// Says on the panel how the calendars are doing.
+    /// Says on the panel how the calendars or the weather are doing.
     pub fn show_status(&mut self) {
-        let Some(c) = self.customize.as_mut().filter(|c| c.panel.kind == Kind::Calendar) else { return };
-        let status = self.feeds.calendar_status(&c.panel.options);
+        let Some(c) = self.customize.as_mut() else { return };
+        let status = match c.panel.kind {
+            Kind::Calendar => self.feeds.calendar_status(&c.panel.options),
+            // A search says how it went by itself.
+            Kind::Weather if c.panel.options.place.is_some() && c.panel.status != SEARCHING && c.panel.status != NOT_FOUND => {
+                self.feeds.weather_failure(&c.panel.options).unwrap_or_default().into()
+            }
+            _ => return,
+        };
         if c.panel.status != status {
             c.panel.status = status;
             c.redraw();

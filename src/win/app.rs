@@ -874,10 +874,10 @@ impl App {
         tiles::part_at(dip(v.rect.w), dip(v.rect.h), dip(x - v.rect.x), dip(y - v.rect.y), today, v.page, &tile.options)
     }
 
-    /// Whether a click on a tile leads to its settings, because it doesn't know what to show.
+    /// Whether a click on a tile leads to its settings, because it has no weather to show.
     fn needs_setup(&self, key: isize) -> bool {
         let tile = self.view(key).and_then(|v| self.layout.tile(&v.id));
-        tile.is_some_and(|t| t.kind == Kind::Weather && t.options.place.is_none())
+        tile.is_some_and(|t| t.kind == Kind::Weather && matches!(self.feeds.weather(&t.options), News::Unset | News::Failed))
     }
 
     /// A click on a tile, away from its button and edges.

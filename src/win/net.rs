@@ -76,7 +76,8 @@ pub fn get(url: &str) -> Result<Vec<u8>, String> {
             .map_err(plain)?;
         match status {
             200 => {}
-            401 | 403 | 404 | 410 => return Err(format!("The link doesn't work anymore (error {status}).")),
+            429 => return Err("Too many requests from your network (error 429).".into()),
+            401 | 403 | 404 | 410 => return Err(format!("The server refused the request (error {status}).")),
             _ => return Err(format!("The server answered with error {status}.")),
         }
         let mut out = Vec::new();
@@ -98,6 +99,19 @@ pub fn get(url: &str) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use desktiles_core::weather::*;
+
+    /// Needs the internet, so it only runs when asked for: `cargo test live -- --ignored`.
+    #[test]
+    #[ignore]
+    fn gets_live_weather() {
+        let search = &searches("Boulder CO")[0];
+        let found = get(&format!("https://{SEARCH_HOST}{}", search_path(search))).unwrap();
+        let place = pick_place(&found, search).unwrap().unwrap();
+        assert_eq!(place.region, "Colorado, United States");
+        let answer = get(&format!("https://{FORECAST_HOST}{}", forecast_path(&place))).unwrap();
+        println!("{:?}", Weather::parse(&answer).unwrap());
+    }
 
     #[test]
     fn splits_addresses() {

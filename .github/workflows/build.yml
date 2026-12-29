@@ -18,6 +18,11 @@ jobs:
       - name: Test, build and smoke-test
         shell: pwsh
         run: ./scripts/Build-Release.ps1
+      - name: Try the live weather service
+        # It may be down, or have had enough of this address, so it doesn't decide the outcome.
+        continue-on-error: true
+        shell: pwsh
+        run: cargo test --locked --target x86_64-pc-windows-msvc --bin DeskTiles live -- --ignored --nocapture
       - uses: actions/upload-artifact@v4
         with:
           name: DeskTiles-unsigned

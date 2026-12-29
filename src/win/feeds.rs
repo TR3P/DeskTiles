@@ -120,6 +120,11 @@ impl Feeds {
         }
     }
 
+    /// Why there is no weather, or no new weather.
+    pub fn weather_failure(&self, o: &Options) -> Option<&str> {
+        self.all.get(&weather_url(o.place.as_ref()?))?.failure.as_deref()
+    }
+
     /// The calendars that were read, or why there are none.
     pub fn calendars(&self, o: &Options) -> Result<Vec<&Calendar>, News<'static, [desktiles_core::calendar::Occurrence]>> {
         if o.calendars.is_empty() {
@@ -151,8 +156,20 @@ impl Feeds {
     pub fn search(&self, tile: &str, query: &str) {
         let (controller, tile, query) = (self.controller, tile.to_string(), query.to_string());
         std::thread::spawn(move || {
-            let url = format!("https://{}{}", weather::SEARCH_HOST, weather::search_path(&query));
-            let found = net::get(&url).and_then(|b| weather::pick_place(&b, &query));
+            let mut found = Ok(None);
+            for search in weather::searches(&query) {
+                let url = format!("https://{}{}", weather::SEARCH_HOST, weather::search_path(&search));
+                found = net::get(&url).and_then(|b| weather::pick_place(&b, &search));
+                if !matches!(found, Ok(None)) {
+                    break;
+                }
+            }
+            // The town stays out of the log.
+            match &found {
+                Ok(None) => log::add("Town search: nothing found."),
+                Err(e) => log::add(&format!("Town search failed: {e}")),
+                _ => {}
+            }
             send(controller, Answer::Place(tile, found));
         });
     }

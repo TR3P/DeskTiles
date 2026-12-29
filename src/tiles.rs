@@ -136,7 +136,7 @@ pub enum News<'a, T: ?Sized> {
 /// `utc` is the time now, in seconds since 1970.
 pub fn weather(p: &mut Pen, utc: i64, news: News<Weather>, o: &Options) {
     let (w, h) = p.size();
-    let failed = ("No connection to the weather", "Trying again soon");
+    let failed = ("No connection to the weather", "Click to see why");
     let (title, detail) = match news {
         News::Unset => ("Where are you?", "Click to choose a town"),
         News::Loading => ("Loading the weather…", ""),
