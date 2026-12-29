@@ -874,10 +874,15 @@ impl App {
         tiles::part_at(dip(v.rect.w), dip(v.rect.h), dip(x - v.rect.x), dip(y - v.rect.y), today, v.page, &tile.options)
     }
 
-    /// Whether a click on a tile leads to its settings, because it has no weather to show.
-    fn needs_setup(&self, key: isize) -> bool {
+    /// Whether a click on a tile opens Customize: to choose the readings of a System tile, or when
+    /// there is no weather to show.
+    fn opens_customize(&self, key: isize) -> bool {
         let tile = self.view(key).and_then(|v| self.layout.tile(&v.id));
-        tile.is_some_and(|t| t.kind == Kind::Weather && matches!(self.feeds.weather(&t.options), News::Unset | News::Failed))
+        tile.is_some_and(|t| match t.kind {
+            Kind::System => true,
+            Kind::Weather => matches!(self.feeds.weather(&t.options), News::Unset | News::Failed),
+            _ => false,
+        })
     }
 
     /// A click on a tile, away from its button and edges.
@@ -888,7 +893,7 @@ impl App {
                 v.page = tiles::turn(v.page, part, today);
             }
             self.redraw_contents(key);
-        } else if self.needs_setup(key) {
+        } else if self.opens_customize(key) {
             if let Some(id) = self.view(key).map(|v| v.id.clone()) {
                 self.open_customize(&id);
             }
@@ -1402,7 +1407,7 @@ unsafe extern "system" fn grip_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 Some(Zone::Resize(_, 0)) => IDC_SIZEWE,
                 Some(Zone::Resize(x, y)) if x == y => IDC_SIZENWSE,
                 Some(Zone::Resize(..)) => IDC_SIZENESW,
-                Some(Zone::Body) if a.part(key).is_some() || a.needs_setup(key) => IDC_HAND,
+                Some(Zone::Body) if a.part(key).is_some() || a.opens_customize(key) => IDC_HAND,
                 _ => IDC_ARROW,
             });
             SetCursor(LoadCursorW(None, shape.unwrap_or(IDC_ARROW)).ok());

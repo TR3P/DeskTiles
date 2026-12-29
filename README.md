@@ -48,6 +48,10 @@ Both apps can run at the same time. Tiles treat Spaces like other tiles: they sn
 
 Each change shows on the desktop at once. What a tile shows and its color belong to that tile. The style (**Glass**, **Matte** or **Outline**) and the sliders are shared by all tiles, as in DeskSpace.
 
+### System readings
+
+Click a System tile to choose what it shows, such as only CPU and RAM, or temperatures and network too. Each System tile has its own choice.
+
 ### Weather
 
 Click the empty weather tile and type a town, such as `Boulder, Colorado`, `Boulder CO` or a postal code. If the weather can't be had, click the tile: Customize says why. The weather comes from [Open-Meteo](https://open-meteo.com), which needs no account or key and is free for non-commercial use. It is refreshed every 15 minutes. DeskTiles never asks Windows where you are.

@@ -372,7 +372,7 @@ fn span(e: &Occurrence, day: Date, hours24: bool) -> String {
 pub fn system(p: &mut Pen, history: &History, o: &Options) {
     let (w, h) = p.size();
     if o.metrics.is_empty() {
-        return p.message("Nothing to show", "Choose what to show in Customize");
+        return p.message("Nothing to show", "Click to choose what to show");
     }
     let pad = 12.0;
     let row = (h - 2.0 * pad) / o.metrics.len() as f64;
@@ -390,21 +390,21 @@ pub fn system(p: &mut Pen, history: &History, o: &Options) {
         let points = history.line(m);
         let right = w - 23.0 * k;
         if tall {
-            let x = 77.0 * k;
-            let icon = 27.0 * k;
-            icons::metric(p.canvas, m, Area::new(42.0 * k - icon / 2.0, y + 32.0 * k - icon / 2.0, icon, icon), text);
+            let (left, middle, icon) = (23.0 * k, y + 25.0 * k, 19.0 * k);
+            icons::metric(p.canvas, m, Area::new(left, middle - icon / 2.0, icon, icon), text);
+            let x = left + icon + 8.0 * k;
             let room = p.width(&value, 17.0 * k, Weight::Semibold) + 8.0;
-            p.text(m.name(), x, y + 25.0 * k, right - x - room, 17.0 * k, Weight::Semibold, text, Align::Left);
-            p.text(&value, x, y + 25.0 * k, right - x, 17.0 * k, Weight::Semibold, text, Align::Right);
+            p.text(m.name(), x, middle, right - x - room, 17.0 * k, Weight::Semibold, text, Align::Left);
+            p.text(&value, x, middle, right - x, 17.0 * k, Weight::Semibold, text, Align::Right);
             let top = y + 42.0 * k;
-            graph(p.canvas, &points, Area::new(x, top, right - x, y + row - 13.0 * k - top), accent);
+            graph(p.canvas, &points, Area::new(left, top, right - left, y + row - 13.0 * k - top), accent);
             if i > 0 {
-                p.rule(x, y, right - x);
+                p.rule(left, y, right - left);
             }
         } else {
-            let (x, middle) = (48.0 * k, y + row / 2.0);
-            let icon = 19.0 * k;
-            icons::metric(p.canvas, m, Area::new(20.0 * k, middle - icon / 2.0, icon, icon), text);
+            let (left, middle, icon) = (20.0 * k, y + row / 2.0, 15.0 * k);
+            let x = left + icon + 7.0 * k;
+            icons::metric(p.canvas, m, Area::new(left, middle - icon / 2.0, icon, icon), text);
             let names = 98.0 * k;
             let values = 74.0 * k;
             p.text(m.name(), x, middle, names, 14.0 * k, Weight::Semibold, text, Align::Left);
