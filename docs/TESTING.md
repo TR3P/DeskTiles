@@ -1,6 +1,6 @@
 # Windows manual test checklist
 
-The automated tests cover the layout file, placement, drawing, weather and calendar files. They do not cover Windows layering, the mouse, or live data.
+The automated tests cover the layout file, placement, drawing, weather and calendar files. They do not cover Windows layering, the mouse, or live data. `cargo test live -- --ignored` on Windows gets the live weather through the app's own connection.
 
 ## First run
 - Without `%LOCALAPPDATA%\DeskTiles`, four tiles appear at the right of the main display. No connection is made.
