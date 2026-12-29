@@ -1,0 +1,33 @@
+# Windows manual test checklist
+
+The automated tests cover the layout file, placement, drawing, weather and calendar files. They do not cover Windows layering, the mouse, or live data. `cargo test live -- --ignored` on Windows gets the live weather through the app's own connection.
+
+## First run
+- Without `%LOCALAPPDATA%\DeskTiles`, four tiles appear at the right of the main display. No connection is made.
+- Tiles are behind the icons, and other apps are never covered. Try Win+D, a new wallpaper and restarting Explorer.
+
+## Tiles
+- Drag tiles by any part, and resize them by all edges and corners. They snap, show guides and never overlap.
+- Point at a tile: the three dots show, and are gone when the pointer leaves, also when it moves straight to another tile. The dots and a right-click open the menu.
+- Calendar: the arrows change the week or month, and a click on a day shows its events.
+- The clock changes on the minute, or each second. Try another time zone and waking from sleep.
+
+## Customize
+- Turn every switch on and off, for each kind of tile. Try light and dark mode, 100% to 200% scaling, Tab, arrows, Space and Esc.
+- Check Glass, Matte and Outline on a light, a dark and a busy wallpaper. Text must stay readable.
+
+## Live data
+- Weather: try a town, a town with a state, a wrong name, and no internet connection. The tile says what is wrong and recovers.
+- Calendar: try links from Google, Outlook.com and iCloud, two links at once, repeating and all-day events, and a wrong link.
+- System: compare every number with Task Manager under load. Try a PC with two graphics cards, a laptop, and a PC without a temperature sensor.
+- With all tiles hidden, DeskTiles uses no CPU time.
+
+## Next to DeskSpace
+- Start either app first, and both at sign-in. New tiles avoid the Spaces.
+- Drag a tile against and onto a Space: it snaps, and doesn't cover it. Move, resize and draw a Space over tiles: they move away once the mouse button is up.
+- Headers of Spaces, icons in Spaces, and both sets of hotkeys and menus keep working. Hide and show each app.
+- Fill the desktop with one Space: tiles stay visible and can still be dragged.
+
+## The rest
+- Ctrl+Alt+T, every item of the notification-area menu, and Start with Windows after signing out and in.
+- Mixed scaling, and disconnecting and reconnecting a display.

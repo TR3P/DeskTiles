@@ -1,4 +1,4 @@
-# DeskTiles
+# <img width="40" alt="" src="docs/icon.png" /> DeskTiles
 
 Clock, weather, calendar and system tiles for the Windows 11 desktop. DeskTiles is a companion to [DeskSpace](https://github.com/TR3P/DeskSpace) and shares its look and its way of drawing behind your desktop icons.
 
@@ -17,9 +17,11 @@ The current version is v0.1.0, a first preview that still needs testing on real 
 
 Add as many tiles as you like, also several of one kind. A tile shows more as you make it bigger.
 
-## Run
+## Download and run
 
-Build `DeskTiles.exe` (see below), save it in a permanent folder and double-click it. It needs no installation. The first time, it puts one tile of each kind at the right of your main display. The file is not signed, so Windows may show a SmartScreen warning.
+**[Download DeskTiles.exe](https://github.com/TR3P/DeskTiles/releases/latest/download/DeskTiles.exe)** for Windows 11 x64, save it in a permanent folder and double-click it. It is a single file and needs no installation. The first time, it puts one tile of each kind at the right of your main display.
+
+The file is not signed, so Windows may show a SmartScreen warning. The [release page](https://github.com/TR3P/DeskTiles/releases/latest) has its SHA-256 checksum, the license notices and older versions.
 
 ## Use
 
@@ -34,7 +36,11 @@ Build `DeskTiles.exe` (see below), save it in a permanent folder and double-clic
 
 The menu of the notification-area icon also has Start with Windows, Remove all tiles, the layout folder and Exit.
 
-Tiles snap to display edges and to each other, with the same guides as Spaces in DeskSpace. They can't overlap each other. DeskTiles and DeskSpace can run side by side, but neither knows where the other one has put things.
+Tiles snap to display edges and to each other, with the same guides as Spaces in DeskSpace. They can't overlap each other.
+
+### Together with DeskSpace
+
+Both apps can run at the same time. Tiles treat Spaces like other tiles: they snap to them and can't cover them. If a Space is drawn or moved over a tile, the tile moves to the nearest free spot. It becomes smaller if there is no room for its full size, and stays in place if there is no room at all. The two apps have their own hotkeys, settings and icons. DeskTiles is the one with four tiles, one of them yellow.
 
 ### Customize
 
@@ -42,9 +48,13 @@ Tiles snap to display edges and to each other, with the same guides as Spaces in
 
 Each change shows on the desktop at once. What a tile shows and its color belong to that tile. The style (**Glass**, **Matte** or **Outline**) and the sliders are shared by all tiles, as in DeskSpace.
 
+### System readings
+
+Click a System tile to choose what it shows, such as only CPU and RAM, or temperatures and network too. Each System tile has its own choice.
+
 ### Weather
 
-Click the empty weather tile and type a town, such as `Boulder, Colorado`. The weather comes from [Open-Meteo](https://open-meteo.com), which needs no account or key and is free for non-commercial use. It is refreshed every 15 minutes. DeskTiles never asks Windows where you are.
+Click the empty weather tile and type a town, such as `Boulder, Colorado`, `Boulder CO` or a postal code. If the weather can't be had, click the tile: Customize says why. The weather comes from [Open-Meteo](https://open-meteo.com), which needs no account or key and is free for non-commercial use. It is refreshed every 15 minutes. DeskTiles never asks Windows where you are.
 
 ### Calendar
 
@@ -85,6 +95,8 @@ Install Git, PowerShell, [Rust](https://rustup.rs) and the Visual Studio C++ bui
 ```
 
 This runs the tests and builds `artifacts/win-x64/DeskTiles.exe`. `cargo test --lib` runs the layout, drawing, weather and calendar tests on any system. `DeskTiles.exe --preview NAME` writes pictures of all tiles, styles and panels to `NAME-*.bmp` without touching the desktop. The pictures on this page are made that way.
+
+To publish a version, set it in `Cargo.toml`, `Cargo.lock` and `assets/app.manifest`, and add it to the changelog. When that reaches `main`, GitHub runs the tests, builds the file and publishes it.
 
 ## Project information
 
