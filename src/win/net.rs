@@ -26,7 +26,7 @@ fn plain(e: Error) -> String {
         12002 => "The server took too long to answer.".into(),
         12007 | 12029 | 12030 => "The server can't be reached.".into(),
         12175 => "The connection isn't secure.".into(),
-        code => format!("Connection error {code}."),
+        _ => format!("Connection error {:x}.", e.code().0),
     }
 }
 
@@ -129,21 +129,22 @@ mod probe {
     #[test]
     #[ignore]
     fn live_probe() {
-        for host in ["api.open-meteo.com", "geocoding-api.open-meteo.com", "github.com"] {
-            for (access, zip, cookies) in [(4u32, true, true), (4, false, true), (4, true, false), (4, false, false), (0, false, false), (1, false, false), (1, true, true)] {
-                let r = unsafe { probe(host, access, zip, cookies) };
-                println!("{host} access={access} zip={zip} nocookies={cookies}: {r}");
-            }
+        for host in ["geocoding-api.open-meteo.com", "github.com"] {
+            for (access, zip, cookies) in [(4u32, true, true), (4, false, true)] { for time in [false, true] { for size in [8192usize, 65536] {
+                let r = unsafe { probe(host, access, zip, cookies, time, size) };
+                println!("{host} access={access} zip={zip} nocookies={cookies} time={time} size={size}: {r}");
+            }}}
         }
     }
-    unsafe fn probe(host: &str, access: u32, zip: bool, cookies: bool) -> String {
+    unsafe fn probe(host: &str, access: u32, zip: bool, cookies: bool, time: bool, buf: usize) -> String {
         let e = |at: &str| { let e = Error::from_win32(); format!("{at}: {:#x} {e}", e.code().0) };
         let h = wide(host);
         let s = WinHttpOpen(w!("DeskTiles"), WINHTTP_ACCESS_TYPE(access), PCWSTR::null(), PCWSTR::null(), 0);
         if s.is_null() { return e("open"); }
+        if time { if let Err(e) = WinHttpSetTimeouts(s, 10_000, 10_000, 15_000, 30_000) { return format!("timeouts {:#x}", e.code().0); } }
         let c = WinHttpConnect(s, PCWSTR(h.as_ptr()), 443, 0);
         if c.is_null() { return e("connect"); }
-        let r = WinHttpOpenRequest(c, w!("GET"), w!("/v1/search?name=Boulder"), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE);
+        let r = WinHttpOpenRequest(c, w!("GET"), w!("/v1/search?count=50&language=en&format=json&name=Boulder"), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE);
         if r.is_null() { return e("request"); }
         let mut out = String::new();
         if zip { out += &format!("zip {:?} ", WinHttpSetOption(Some(r), WINHTTP_OPTION_DECOMPRESSION, Some(&3u32.to_ne_bytes())).map_err(|e| e.code())); }
@@ -152,6 +153,14 @@ mod probe {
         if let Err(e) = WinHttpReceiveResponse(r, std::ptr::null_mut()) { return out + &format!("receive {:#x} {e}", e.code().0); }
         let (mut status, mut size) = (0u32, 4u32);
         if let Err(e) = WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some(&mut status as *mut _ as _), &mut size, std::ptr::null_mut()) { return out + &format!("headers {:#x} {e}", e.code().0); }
-        out + &format!("status {status}")
+        out += &format!("status {status} ");
+        let mut part = vec![0u8; buf];
+        for i in 0..200 {
+            let mut read = 0;
+            if let Err(e) = WinHttpReadData(r, part.as_mut_ptr() as _, buf as u32, &mut read) { return out + &format!("read #{i} got {read} {:#x} {e}", e.code().0); }
+            out += &format!("+{read}");
+            if read == 0 { break; }
+        }
+        out
     }
 }
