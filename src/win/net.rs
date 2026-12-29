@@ -49,31 +49,34 @@ fn split(url: &str) -> Option<(&str, u16, String)> {
 }
 
 pub fn get(url: &str) -> Result<Vec<u8>, String> {
+    get_as(url, concat!("DeskTiles/", env!("CARGO_PKG_VERSION")))
+}
+
+fn get_as(url: &str, agent: &str) -> Result<Vec<u8>, String> {
     let (host, port, path) = split(url).ok_or("The address must start with https://")?;
     let (host, path) = (wide(host), wide(&path));
     unsafe {
-        let agent = wide(concat!("DeskTiles/", env!("CARGO_PKG_VERSION")));
+        let agent = wide(agent);
         let session = Handle::new(WinHttpOpen(
             PCWSTR(agent.as_ptr()), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0,
-        ))?;
+        )).map_err(|e| format!("open 1: {e}"))?;
         _ = WinHttpSetTimeouts(session.0, 10_000, 10_000, 15_000, 30_000);
-        let connection = Handle::new(WinHttpConnect(session.0, PCWSTR(host.as_ptr()), port, 0))?;
+        let connection = Handle::new(WinHttpConnect(session.0, PCWSTR(host.as_ptr()), port, 0)).map_err(|e| format!("open 2: {e}"))?;
         let request = Handle::new(WinHttpOpenRequest(
             connection.0, w!("GET"), PCWSTR(path.as_ptr()), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE,
-        ))?;
+        )).map_err(|e| format!("open 3: {e}"))?;
         // Older systems don't know this one, and then the answer just isn't compressed.
         let all = (WINHTTP_DECOMPRESSION_FLAG_GZIP | WINHTTP_DECOMPRESSION_FLAG_DEFLATE).to_ne_bytes();
         _ = WinHttpSetOption(Some(request.0), WINHTTP_OPTION_DECOMPRESSION, Some(&all));
         // A calendar needs no cookies.
         let off = WINHTTP_DISABLE_COOKIES.to_ne_bytes();
         _ = WinHttpSetOption(Some(request.0), WINHTTP_OPTION_DISABLE_FEATURE, Some(&off));
-        WinHttpSendRequest(request.0, None, None, 0, 0, 0).map_err(plain)?;
-        WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(plain)?;
+        WinHttpSendRequest(request.0, None, None, 0, 0, 0).map_err(|e| format!("step 1: {}", plain(e))).map_err(|e| format!("open 4: {e}"))?;
+        WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(|e| format!("step 2: {}", plain(e))).map_err(|e| format!("open 5: {e}"))?;
 
         let (mut status, mut size) = (0u32, 4u32);
         let what = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
-        WinHttpQueryHeaders(request.0, what, PCWSTR::null(), Some(&mut status as *mut _ as _), &mut size, std::ptr::null_mut())
-            .map_err(plain)?;
+        WinHttpQueryHeaders(request.0, what, PCWSTR::null(), Some(&mut status as *mut _ as _), &mut size, std::ptr::null_mut()).map_err(|e| format!("step 3: {}", plain(e))).map_err(|e| format!("open 6: {e}"))?;
         match status {
             200 => {}
             429 => return Err("Too many requests from your network (error 429).".into()),
@@ -84,7 +87,7 @@ pub fn get(url: &str) -> Result<Vec<u8>, String> {
         let mut part = vec![0u8; 64 * 1024];
         loop {
             let mut read = 0;
-            WinHttpReadData(request.0, part.as_mut_ptr() as _, part.len() as u32, &mut read).map_err(plain)?;
+            WinHttpReadData(request.0, part.as_mut_ptr() as _, part.len() as u32, &mut read).map_err(|e| format!("step 4: {}", plain(e))).map_err(|e| format!("open 7: {e}"))?;
             if read == 0 {
                 return Ok(out);
             }
@@ -129,6 +132,11 @@ mod probe {
     #[test]
     #[ignore]
     fn live_probe() {
+        for url in ["https://geocoding-api.open-meteo.com/v1/search?count=50&language=en&format=json&name=Boulder", "https://geocoding-api.open-meteo.com/v1/search?name=Boulder", "https://github.com/"] {
+            for agent in ["DeskTiles/0.1.0", "DeskTiles", "DeskTiles/0.1.0", "Other/1.0"] {
+                println!("access=get {agent} {url}: {:?}", get_as(url, agent).map(|b| b.len()));
+            }
+        }
         for host in ["geocoding-api.open-meteo.com", "github.com"] {
             for (access, zip, cookies) in [(4u32, true, true), (4, false, true)] { for time in [false, true] { for size in [8192usize, 65536] {
                 let r = unsafe { probe(host, access, zip, cookies, time, size) };
