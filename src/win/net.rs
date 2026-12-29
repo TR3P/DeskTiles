@@ -122,3 +122,36 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod probe {
+    use super::*;
+    #[test]
+    #[ignore]
+    fn live_probe() {
+        for host in ["api.open-meteo.com", "geocoding-api.open-meteo.com", "github.com"] {
+            for (access, zip, cookies) in [(4u32, true, true), (4, false, true), (4, true, false), (4, false, false), (0, false, false), (1, false, false), (1, true, true)] {
+                let r = unsafe { probe(host, access, zip, cookies) };
+                println!("{host} access={access} zip={zip} nocookies={cookies}: {r}");
+            }
+        }
+    }
+    unsafe fn probe(host: &str, access: u32, zip: bool, cookies: bool) -> String {
+        let e = |at: &str| { let e = Error::from_win32(); format!("{at}: {:#x} {e}", e.code().0) };
+        let h = wide(host);
+        let s = WinHttpOpen(w!("DeskTiles"), WINHTTP_ACCESS_TYPE(access), PCWSTR::null(), PCWSTR::null(), 0);
+        if s.is_null() { return e("open"); }
+        let c = WinHttpConnect(s, PCWSTR(h.as_ptr()), 443, 0);
+        if c.is_null() { return e("connect"); }
+        let r = WinHttpOpenRequest(c, w!("GET"), w!("/v1/search?name=Boulder"), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE);
+        if r.is_null() { return e("request"); }
+        let mut out = String::new();
+        if zip { out += &format!("zip {:?} ", WinHttpSetOption(Some(r), WINHTTP_OPTION_DECOMPRESSION, Some(&3u32.to_ne_bytes())).map_err(|e| e.code())); }
+        if cookies { out += &format!("cookies {:?} ", WinHttpSetOption(Some(r), WINHTTP_OPTION_DISABLE_FEATURE, Some(&WINHTTP_DISABLE_COOKIES.to_ne_bytes())).map_err(|e| e.code())); }
+        if let Err(e) = WinHttpSendRequest(r, None, None, 0, 0, 0) { return out + &format!("send {:#x} {e}", e.code().0); }
+        if let Err(e) = WinHttpReceiveResponse(r, std::ptr::null_mut()) { return out + &format!("receive {:#x} {e}", e.code().0); }
+        let (mut status, mut size) = (0u32, 4u32);
+        if let Err(e) = WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some(&mut status as *mut _ as _), &mut size, std::ptr::null_mut()) { return out + &format!("headers {:#x} {e}", e.code().0); }
+        out + &format!("status {status}")
+    }
+}
