@@ -11,6 +11,7 @@ pub mod menu;
 pub mod panel;
 pub mod raster;
 pub mod rect;
+pub mod recycle;
 pub mod stats;
 pub mod text;
 pub mod tiles;

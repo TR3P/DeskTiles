@@ -9,7 +9,8 @@ use super::tray::Tray;
 use super::wallpaper::{self, Wallpaper};
 use super::feeds::{Answer, Feeds};
 use super::sampler::Sampler;
-use super::{clock, log, paint, startup, wide};
+use super::recycle::{self as bin, Bin};
+use super::{clock, drop as dropping, log, paint, startup, wide};
 use desktiles_core::calendar::Occurrence;
 use desktiles_core::date::{Date, DAY};
 use desktiles_core::geometry::{self, Guide, Placement, Zone};
@@ -17,6 +18,7 @@ use desktiles_core::glass::{self, Backdrop};
 use desktiles_core::layout::{first_tiles, Area, Kind, Layout, Options, PanelMode, Store, Style, Tile};
 use desktiles_core::raster::{self, Canvas};
 use desktiles_core::rect::Rect;
+use desktiles_core::recycle::{self, State};
 use desktiles_core::stats::{History, Sample};
 use desktiles_core::tiles::{self, News, Page, Palette, Part, Pen};
 use std::cell::RefCell;
@@ -25,7 +27,7 @@ use windows::core::{w, Result, HSTRING, PCSTR, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
 use windows::Win32::System::Threading::{CreateEventW, GetCurrentProcess, WaitForSingleObject, INFINITE};
@@ -53,6 +55,10 @@ const WM_STARTUP_READ: u32 = WM_APP + 6;
 const WM_SHOW_MENU: u32 = WM_APP + 7;
 pub const WM_CLOSE_MENU: u32 = WM_APP + 8;
 pub const WM_END_TYPING: u32 = WM_APP + 9;
+/// The Recycle Bin was read.
+pub const WM_BIN: u32 = WM_APP + 10;
+/// Something in the Recycle Bin changed.
+pub const WM_BIN_CHANGED: u32 = WM_APP + 11;
 
 const HOTKEY_HIDE: i32 = 1;
 
@@ -90,9 +96,13 @@ struct View {
     button: Option<bool>,
     /// The surface without its contents, which change much more often.
     surface: Option<glass::Panel>,
-    /// The part of a calendar that the pointer is on, and where it is turned to.
+    /// The part of the tile that the pointer is on.
     hot: Option<Part>,
+    /// Where a calendar is turned to.
     page: Page,
+    /// Whether it asks to empty the Recycle Bin, and what is dragged over it.
+    asking: bool,
+    over: Option<String>,
     /// The events of one day, and what they were worked out from.
     events: Vec<Occurrence>,
     events_of: Option<(u64, Date)>,
@@ -101,6 +111,10 @@ struct View {
 }
 
 impl View {
+    fn bin_state(&self) -> State {
+        State { hot: self.hot, asking: self.asking, over: self.over.clone() }
+    }
+
     fn close(self) {
         destroy(self.grip);
         destroy(self.glass);
@@ -137,6 +151,7 @@ pub struct App {
     pub feeds: Feeds,
     sampler: Option<Sampler>,
     history: History,
+    pub bin: Bin,
     views: Vec<View>,
     next_key: isize,
     /// Off after Ctrl + Alt + H.
@@ -207,7 +222,8 @@ pub fn colorref(argb: u32) -> COLORREF {
 
 pub fn run(at_startup: bool) -> Result<()> {
     unsafe {
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        // Dragging files needs more than plain COM.
+        OleInitialize(None)?;
         register_classes();
         dark_menus();
         // A hidden top-level window, because Explorer announces its restarts only to those.
@@ -238,6 +254,7 @@ pub fn run(at_startup: bool) -> Result<()> {
             feeds: Feeds::new(controller),
             sampler: None,
             history: History::default(),
+            bin: Bin::new(controller),
             views: Vec::new(),
             next_key: 1,
             tiles_shown: true,
@@ -652,10 +669,17 @@ impl App {
             surface: None,
             hot: None,
             page: Page::default(),
+            asking: false,
+            over: None,
             events: Vec::new(),
             events_of: None,
             stamp: (0, 0),
         });
+        if self.is_kind(key, Kind::RecycleBin) {
+            if let Err(e) = dropping::accept(grip, key) {
+                log::add(&format!("Files can't be dragged onto a tile: {e}"));
+            }
+        }
         self.settle(key, monitor, bounds);
     }
 
@@ -754,6 +778,7 @@ impl App {
                 tiles::calendar(pen, now, v.page, v.hot, events, o);
             }
             Kind::System => tiles::system(pen, &self.history, o),
+            Kind::RecycleBin => recycle::draw(pen, now, self.bin.contents(), self.bin.lit(), &v.bin_state(), o),
         }
         if let Some(hot) = v.button {
             desktiles_core::menu::draw_button(&mut canvas, hot, surface.dark_ink, style == Style::Outline);
@@ -788,6 +813,7 @@ impl App {
             Kind::Weather => (self.feeds.version, utc.div_euclid(600)),
             Kind::Calendar => (self.feeds.version, now.div_euclid(60)),
             Kind::System => (0, 0),
+            Kind::RecycleBin => (self.bin.version, now.div_euclid(60)),
         }
     }
 
@@ -795,6 +821,7 @@ impl App {
     pub fn update_contents(&mut self) {
         let shown: Vec<_> = self.views.iter().filter_map(|v| self.layout.tile(&v.id)).collect();
         self.feeds.update(shown.iter().map(|t| (t.kind, &t.options)));
+        let bin_shown = shown.iter().any(|t| t.kind == Kind::RecycleBin);
         let metrics = tiles::metrics_shown(shown.iter().filter(|t| t.kind == Kind::System).map(|t| &t.options));
         if self.sampler.is_none() && metrics.contains(&true) {
             self.sampler = Some(Sampler::new(self.controller));
@@ -802,6 +829,7 @@ impl App {
         if let Some(s) = &self.sampler {
             s.show(metrics);
         }
+        self.bin.show(bin_shown);
         let utc = clock::utc();
         let now = clock::local(utc);
         let old: Vec<_> = self.views.iter().filter(|v| self.stamp(v.key, utc, now) != v.stamp).map(|v| v.key).collect();
@@ -815,6 +843,32 @@ impl App {
         let is_system = |v: &&View| self.layout.tile(&v.id).is_some_and(|t| t.kind == Kind::System);
         let all: Vec<_> = self.views.iter().filter(is_system).map(|v| v.key).collect();
         for key in all {
+            self.redraw_contents(key);
+        }
+    }
+
+    fn is_kind(&self, key: isize, kind: Kind) -> bool {
+        self.view(key).and_then(|v| self.layout.tile(&v.id)).is_some_and(|t| t.kind == kind)
+    }
+
+    fn bin_answered(&mut self, answer: bin::Answer) {
+        match answer {
+            bin::Answer::Contents(c) => {
+                self.bin.arrived(c);
+                // Nothing is left to ask about.
+                if !matches!(self.bin.contents(), News::Here(b) if b.count > 0) {
+                    self.views.iter_mut().for_each(|v| v.asking = false);
+                }
+                self.update_contents();
+            }
+            bin::Answer::Problem(text) => self.tray.notify(text),
+        }
+    }
+
+    /// Something is dragged over a Recycle Bin tile, or no longer.
+    pub fn dragged_over(&mut self, key: isize, name: Option<String>) {
+        if let Some(v) = self.views.iter_mut().find(|v| v.key == key) {
+            (v.over, v.asking) = (name, false);
             self.redraw_contents(key);
         }
     }
@@ -868,14 +922,21 @@ impl App {
         }
     }
 
-    /// The part of a calendar that is under the pointer.
+    /// The part of a calendar or Recycle Bin that is under the pointer.
     fn part(&self, key: isize) -> Option<Part> {
         let v = self.view(key)?;
-        let tile = self.layout.tile(&v.id).filter(|t| t.kind == Kind::Calendar)?;
+        let tile = self.layout.tile(&v.id)?;
         let (x, y) = cursor();
         let dip = |px: i32| px as f64 / v.scale;
-        let today = Date::of(clock::local(clock::utc()));
-        tiles::part_at(dip(v.rect.w), dip(v.rect.h), dip(x - v.rect.x), dip(y - v.rect.y), today, v.page, &tile.options)
+        let (w, h, x, y) = (dip(v.rect.w), dip(v.rect.h), dip(x - v.rect.x), dip(y - v.rect.y));
+        match tile.kind {
+            Kind::Calendar => tiles::part_at(w, h, x, y, Date::of(clock::local(clock::utc())), v.page, &tile.options),
+            Kind::RecycleBin => match self.bin.contents() {
+                News::Here(b) => recycle::part_at(w, h, x, y, b, &v.bin_state(), &tile.options),
+                _ => Some(Part::Open),
+            },
+            _ => None,
+        }
     }
 
     /// Whether a click on a tile opens Customize: to choose the readings of a System tile, or when
@@ -891,7 +952,11 @@ impl App {
 
     /// A click on a tile, away from its button and edges.
     fn click(&mut self, key: isize) {
-        if let Some(part) = self.part(key) {
+        if self.is_kind(key, Kind::RecycleBin) {
+            if let Some(part) = self.part(key) {
+                self.click_bin(key, part);
+            }
+        } else if let Some(part) = self.part(key) {
             let today = Date::of(clock::local(clock::utc()));
             if let Some(v) = self.views.iter_mut().find(|v| v.key == key) {
                 v.page = tiles::turn(v.page, part, today);
@@ -902,6 +967,25 @@ impl App {
                 self.open_customize(&id);
             }
         }
+    }
+
+    fn click_bin(&mut self, key: isize, part: Part) {
+        let asking = part == Part::Empty;
+        match part {
+            // The question says how much there is.
+            Part::Empty => self.bin.read(),
+            Part::Delete => self.bin.empty(),
+            Part::Open => self.bin.open(),
+            Part::Restore(i) => {
+                let item = if let News::Here(b) = self.bin.contents() { b.items.get(i).cloned() } else { None };
+                item.iter().for_each(|i| self.bin.restore(i));
+            }
+            _ => {}
+        }
+        if let Some(v) = self.views.iter_mut().find(|v| v.key == key) {
+            v.asking = asking;
+        }
+        self.redraw_contents(key);
     }
 
     /// Hides the menu buttons that the pointer is not near, after a menu closed.
@@ -1299,6 +1383,14 @@ unsafe extern "system" fn controller_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
             let answer = *Box::from_raw(lp.0 as *mut Answer);
             with(|a| a.news(answer));
         }
+        WM_BIN => {
+            let answer = *Box::from_raw(lp.0 as *mut bin::Answer);
+            with(|a| a.bin_answered(answer));
+        }
+        WM_BIN_CHANGED => {
+            bin::changed(wp, lp);
+            with(|a| a.bin.read());
+        }
         WM_SAMPLE => {
             let sample = *Box::from_raw(lp.0 as *mut Sample);
             with(|a| a.sampled(sample));
@@ -1417,6 +1509,8 @@ unsafe extern "system" fn grip_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             SetCursor(LoadCursorW(None, shape.unwrap_or(IDC_ARROW)).ok());
             return LRESULT(1);
         }
+        // Also when Explorer ends and takes the window along.
+        WM_DESTROY => dropping::stop(hwnd),
         WM_LBUTTONDOWN => {
             with(|a| {
                 let on_button = a.grip_zone(key).filter(|z| z.0 == Zone::Menu).map(|z| z.1.id.clone());

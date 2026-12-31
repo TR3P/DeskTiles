@@ -145,10 +145,13 @@ pub enum Kind {
     Weather,
     Calendar,
     System,
+    RecycleBin,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [Kind::Clock, Kind::Weather, Kind::Calendar, Kind::System];
+    pub const ALL: [Kind; 5] = [Kind::Clock, Kind::Weather, Kind::Calendar, Kind::System, Kind::RecycleBin];
+    /// Those of a new layout. The others are added by hand.
+    const FIRST: [Kind; 4] = [Kind::Clock, Kind::Weather, Kind::Calendar, Kind::System];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -156,13 +159,14 @@ impl Kind {
             Kind::Weather => "Weather",
             Kind::Calendar => "Calendar",
             Kind::System => "System",
+            Kind::RecycleBin => "Recycle Bin",
         }
     }
 
     /// The size of a new tile. Four of them make a block of two by two.
     pub fn size(self) -> (f64, f64) {
         match self {
-            Kind::Clock | Kind::Weather => (332.0, 256.0),
+            Kind::Clock | Kind::Weather | Kind::RecycleBin => (332.0, 256.0),
             Kind::Calendar | Kind::System => (332.0, 278.0),
         }
     }
@@ -242,6 +246,8 @@ pub struct Options {
 
     #[serde(deserialize_with = "known")]
     pub metrics: Vec<Metric>,
+
+    pub empty_button: bool,
 }
 
 impl Default for Options {
@@ -258,6 +264,7 @@ impl Default for Options {
             month: false,
             events: true,
             metrics: vec![Metric::Cpu, Metric::Ram, Metric::Gpu],
+            empty_button: true,
         }
     }
 }
@@ -377,7 +384,7 @@ pub fn first_tiles(width: f64, height: f64, options: &Options) -> Vec<Tile> {
     let left = (width - 2.0 * 332.0 - 2.0 * GAP).max(0.0);
     let block = Kind::Clock.size().1 + GAP + Kind::Calendar.size().1;
     let mut y = 148f64.min((height - block) / 2.0).max(0.0);
-    for row in Kind::ALL.chunks(2) {
+    for row in Kind::FIRST.chunks(2) {
         for (i, &kind) in row.iter().enumerate() {
             let (w, h) = kind.size();
             let bounds = Area::new(left + i as f64 * (w + GAP), y, w, h);

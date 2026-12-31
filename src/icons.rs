@@ -1,6 +1,7 @@
 //! The small pictures on tiles, drawn from shapes so they are sharp at any size.
 use crate::layout::{Area, Metric};
 use crate::raster::{with_alpha, Canvas};
+use crate::recycle::Sort;
 use crate::weather::Sky;
 
 /// How tall a weather icon is, compared to its width.
@@ -178,5 +179,92 @@ pub fn chevron(c: &mut Canvas, x: f64, y: f64, size: f64, side: f64, color: u32)
     let tip = (x + side * size * 0.25, y);
     for up in [-1.0, 1.0] {
         c.line(color, size * 0.14, (x - side * size * 0.25, y + up * size * 0.5), tip);
+    }
+}
+
+/// Draws a bin around a point, `size` tall. Its lid is lifted while something is held over it.
+pub fn bin(c: &mut Canvas, x: f64, y: f64, size: f64, color: u32, open: bool) {
+    let s = size / 24.0;
+    let width = (1.3 * s).max(1.2);
+    let mut path = |points: &[(f64, f64)], tilt: bool| {
+        let at = |(a, b): (f64, f64)| {
+            // The lid turns around its left end.
+            let (sin, cos) = if tilt { (-0.24f64).sin_cos() } else { (0.0, 1.0) };
+            let (a, b) = (a - 3.0, b - 5.5);
+            (x + (a * cos - b * sin - 9.0) * s, y + (a * sin + b * cos - 6.5) * s)
+        };
+        for p in points.windows(2) {
+            c.line(color, width, at(p[0]), at(p[1]));
+        }
+    };
+    path(&[(3.0, 5.5), (21.0, 5.5)], open);
+    path(&[(9.0, 5.5), (9.0, 2.5), (15.0, 2.5), (15.0, 5.5)], open);
+    let down = if open { 1.8 } else { 0.0 };
+    path(&[(5.0, 5.5 + down), (6.2, 21.5), (17.8, 21.5), (19.0, 5.5 + down)], false);
+    path(&[(10.0, 10.0), (10.0, 17.0)], false);
+    path(&[(14.0, 10.0), (14.0, 17.0)], false);
+}
+
+/// Draws an arrow that turns back, around a point.
+pub fn undo(c: &mut Canvas, x: f64, y: f64, size: f64, color: u32) {
+    let s = size / 22.0;
+    let at = |a: f64, b: f64| (x + (a - 11.0) * s, y + (b - 11.0) * s);
+    let width = 1.9 * s;
+    let arc = |i: f64| {
+        let (sin, cos) = (i * std::f64::consts::PI / 12.0).sin_cos();
+        at(13.0 + 5.0 * sin, 13.0 - 5.0 * cos)
+    };
+    c.line(color, width, at(8.0, 4.0), at(4.0, 8.0));
+    c.line(color, width, at(4.0, 8.0), at(8.0, 12.0));
+    c.line(color, width, at(4.0, 8.0), arc(0.0));
+    (0..12).for_each(|i| c.line(color, width, arc(i as f64), arc(i as f64 + 1.0)));
+    c.line(color, width, arc(12.0), at(8.0, 18.0));
+}
+
+/// Draws the icon of a file with its top left corner at a point.
+pub fn file(c: &mut Canvas, sort: Sort, x: f64, y: f64, size: f64, on_light: bool) {
+    let s = size / 32.0;
+    let area = |a: f64, b: f64, w: f64, h: f64| Area::new(x + a * s, y + b * s, w * s, h * s);
+    let at = |a: f64, b: f64| (x + a * s, y + b * s);
+    let (paper, fold) = if on_light { (0xFFC3D3E4, 0xFF8FA6BE) } else { (0xFFEAF2FA, 0xFFA9BDD2) };
+    match sort {
+        Sort::Folder => {
+            c.fill_round(0xFFE3B84B, area(3.0, 5.5, 13.0, 10.0), 2.5 * s);
+            c.fill_round(0xFFE3B84B, area(3.0, 8.5, 26.0, 12.0), 2.5 * s);
+            return c.fill_round(0xFFF7D775, area(3.0, 12.0, 26.0, 15.5), 2.5 * s);
+        }
+        Sort::Picture => {
+            c.fill_round(paper, area(3.0, 6.0, 26.0, 21.0), 3.0 * s);
+            c.fill_round(0xFFF5B53D, area(19.5, 9.5, 5.0, 5.0), 2.5 * s);
+            // Two hills, cut off at the ground.
+            let (ground, (left, _), (right, _)) = (y + 24.0 * s, at(13.0, 0.0), at(21.5, 0.0));
+            let hill = move |px: f64, py: f64, peak: f64, top: f64| ((py - top) - (px - peak).abs() * 1.15) * 0.65;
+            let (high, low) = (y + 13.5 * s, y + 18.0 * s);
+            return c.shape(area(5.0, 13.0, 22.0, 11.0), [0xFF3987E5; 2], move |px, py| hill(px, py, left, high).max(hill(px, py, right, low)).min(ground - py));
+        }
+        _ => {}
+    }
+    // A sheet of paper with its corner folded.
+    let (right, top) = (x + 26.0 * s, y + 3.0 * s);
+    let sheet = area(6.0, 3.0, 20.0, 26.0);
+    c.shape(sheet, [paper; 2], |px, py| ((px - sheet.x).min(right - px)).min((py - top).min(sheet.bottom() - py)).min(((px - right) * -1.0 + (py - top) - 7.0 * s) * 0.7));
+    c.shape(area(19.0, 3.0, 7.0, 7.0), [fold; 2], |px, py| (px - (right - 7.0 * s)).min(top + 7.0 * s - py).min(((right - px) + (py - top) - 7.0 * s) * 0.7));
+    match sort {
+        Sort::Sheet => {
+            c.fill_round(0xFF199E70, area(10.0, 14.5, 12.0, 10.0), 1.0 * s);
+            c.line(paper, 1.2 * s, at(10.5, 19.5), at(21.5, 19.5));
+            c.line(paper, 1.2 * s, at(16.0, 15.0), at(16.0, 24.0));
+        }
+        Sort::Archive => {
+            for i in 0..5 {
+                c.fill_round(0xFFC98500, area(if i % 2 == 0 { 12.0 } else { 14.0 }, 4.0 + 2.8 * i as f64, 2.4, 2.2), 0.0);
+            }
+            c.fill_round(0xFFC98500, area(11.5, 18.5, 5.4, 6.0), 1.2 * s);
+        }
+        _ => {
+            for (y, end) in [(15.0, 21.5), (19.0, 21.5), (23.0, 17.5)] {
+                c.line(0xFF5E88B8, 1.6 * s, at(10.5, y), at(end, y));
+            }
+        }
     }
 }
