@@ -1,10 +1,10 @@
 # <img width="40" alt="" src="docs/icon.png" /> DeskTiles
 
-Clock, weather, calendar and system tiles for the Windows 11 desktop. DeskTiles is a companion to [DeskSpace](https://github.com/TR3P/DeskSpace) and shares its look and its way of drawing behind your desktop icons.
+Clock, weather, calendar, system and Recycle Bin tiles for the Windows 11 desktop. DeskTiles is a companion to [DeskSpace](https://github.com/TR3P/DeskSpace) and shares its look and its way of drawing behind your desktop icons.
 
 <img width="565" alt="Four tiles with the time, the weather, a calendar and the load of the PC" src="docs/tiles.png" />
 
-The current version is v0.1.1, a first preview that still needs testing on real Windows 11 PCs. The picture is drawn by the app itself, with made-up data. The app is written in Rust and uses Win32 directly, so it is a single small file without a browser or a runtime.
+The current version is v0.2.0, an early preview that still needs testing on real Windows 11 PCs. The picture is drawn by the app itself, with made-up data. The app is written in Rust and uses Win32 directly, so it is a single small file without a browser or a runtime.
 
 ## Tiles
 
@@ -14,12 +14,13 @@ The current version is v0.1.1, a first preview that still needs testing on real 
 | **Weather** | The weather now and in the next hours, for a town you type | Town, Celsius or Fahrenheit, hourly forecast, 24-hour clock |
 | **Calendar** | A week or a whole month, and the events of the day you click | Calendar links, events, whole month, first day of the week, 24-hour clock |
 | **System** | A number and a graph for each thing you turn on | CPU, RAM, GPU, disk activity, storage used, network, GPU temperature, system temperature, battery |
+| **Recycle Bin** | The files you deleted last, how many there are and their size. Takes files you drag onto it | Empty button |
 
 Add as many tiles as you like, also several of one kind. A tile shows more as you make it bigger.
 
 ## Download and run
 
-**[Download DeskTiles.exe](https://github.com/TR3P/DeskTiles/releases/latest/download/DeskTiles.exe)** for Windows 11 x64, save it in a permanent folder and double-click it. It is a single file and needs no installation. The first time, it puts one tile of each kind at the right of your main display.
+**[Download DeskTiles.exe](https://github.com/TR3P/DeskTiles/releases/latest/download/DeskTiles.exe)** for Windows 11 x64, save it in a permanent folder and double-click it. It is a single file and needs no installation. The first time, it puts a Clock, Weather, Calendar and System tile at the right of your main display. Add a Recycle Bin tile from the menu of the notification-area icon.
 
 The file is not signed, so Windows may show a SmartScreen warning. The [release page](https://github.com/TR3P/DeskTiles/releases/latest) has its SHA-256 checksum, the license notices and older versions.
 
@@ -47,6 +48,19 @@ Both apps can run at the same time. Tiles treat Spaces like other tiles: they sn
 <img width="620" alt="The Customize panel of a System tile" src="docs/customize.png" />
 
 Each change shows on the desktop at once. What a tile shows and its color belong to that tile. The style (**Glass**, **Matte** or **Outline**) and the sliders are shared by all tiles, as in DeskSpace.
+
+### Recycle Bin
+
+<img width="820" alt="A Recycle Bin tile with the files deleted last, with a file dragged onto it, and asking before it empties the bin" src="docs/recycle-bin.png" />
+
+| To | Do this |
+| --- | --- |
+| Recycle files or folders | Drag them from the desktop, a Space or a folder onto the tile. |
+| Put something back | Click the arrow next to its name. |
+| Delete everything for good | Click Empty, then “Delete for good”. |
+| See everything in the bin | Click anywhere else on the tile. It opens the Recycle Bin of Windows. |
+
+The tile shows the Recycle Bin of Windows for all drives, so it also lists what you delete elsewhere. Windows does the recycling and restoring, with its own questions and limits. For example, files from a network drive or most USB sticks don't go to the Recycle Bin: Windows deletes them for good, and asks first. Turn off the Empty button in Customize if you don't want it on the tile.
 
 ### System readings
 

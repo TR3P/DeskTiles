@@ -7,9 +7,12 @@ The automated tests cover the layout file, placement, drawing, weather and calen
 - Tiles are behind the icons, and other apps are never covered. Try Win+D, a new wallpaper and restarting Explorer.
 
 ## Tiles
+- An existing layout keeps its tiles after an update, and a Recycle Bin tile can be added from the notification-area menu.
 - Drag tiles by any part, and resize them by all edges and corners. They snap, show guides and never overlap.
 - Point at a tile: the three dots show, and are gone when the pointer leaves, also when it moves straight to another tile. The dots and a right-click open the menu.
 - Calendar: the arrows change the week or month, and a click on a day shows its events.
+- Recycle Bin: drag one file, several files and a folder onto it from the desktop, a Space and an Explorer window. Also try a very large file and one from a network drive or USB stick, where Windows asks first, and answer both ways.
+- Recycle Bin: put a file back, also one whose place now has a file with the same name. Empty the bin, and cancel once. Delete and restore files in Explorer: the tile follows.
 - The clock changes on the minute, or each second. Try another time zone and waking from sleep.
 
 ## Customize

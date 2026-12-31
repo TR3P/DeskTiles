@@ -14,14 +14,14 @@ use crate::weather::{degrees, Weather};
 /// The colors on a tile.
 #[derive(Clone, Copy)]
 pub struct Palette {
-    text: u32,
-    muted: u32,
-    line: u32,
-    accent: u32,
-    on_accent: u32,
+    pub(crate) text: u32,
+    pub(crate) muted: u32,
+    pub(crate) line: u32,
+    pub(crate) accent: u32,
+    pub(crate) on_accent: u32,
     /// Behind text that sits right on the wallpaper.
-    halo: Option<u32>,
-    on_light: bool,
+    pub(crate) halo: Option<u32>,
+    pub(crate) on_light: bool,
 }
 
 impl Palette {
@@ -62,7 +62,7 @@ pub struct Pen<'a, 'b> {
 impl Pen<'_, '_> {
     /// A line of text whose middle is at `y`.
     #[allow(clippy::too_many_arguments)]
-    fn text(&mut self, text: &str, x: f64, y: f64, w: f64, size: f64, weight: Weight, color: u32, align: Align) {
+    pub(crate) fn text(&mut self, text: &str, x: f64, y: f64, w: f64, size: f64, weight: Weight, color: u32, align: Align) {
         let h = (size * 1.5).ceil();
         let area = Area::new(x, y - h / 2.0, w, h);
         let style = Text { size, weight, color, align };
@@ -75,7 +75,7 @@ impl Pen<'_, '_> {
     }
 
     /// Text around a point.
-    fn center(&mut self, text: &str, x: f64, y: f64, w: f64, size: f64, color: u32) {
+    pub(crate) fn center(&mut self, text: &str, x: f64, y: f64, w: f64, size: f64, color: u32) {
         self.text(text, x - w / 2.0, y, w, size, Weight::Normal, color, Align::Center);
     }
 
@@ -83,16 +83,16 @@ impl Pen<'_, '_> {
         self.ink.width(text, size, weight, self.canvas.scale)
     }
 
-    fn size(&self) -> (f64, f64) {
+    pub(crate) fn size(&self) -> (f64, f64) {
         (self.canvas.w as f64 / self.canvas.scale, self.canvas.h as f64 / self.canvas.scale)
     }
 
-    fn rule(&mut self, x: f64, y: f64, w: f64) {
+    pub(crate) fn rule(&mut self, x: f64, y: f64, w: f64) {
         self.canvas.fill_round(self.colors.line, Area::new(x, y, w, 1.0), 0.0);
     }
 
     /// A few words in the middle of a tile that has nothing to show yet.
-    fn message(&mut self, title: &str, detail: &str) {
+    pub(crate) fn message(&mut self, title: &str, detail: &str) {
         let (w, h) = self.size();
         self.text(title, 12.0, h / 2.0 - 11.0, w - 24.0, 16.0, Weight::Semibold, self.colors.text, Align::Center);
         self.text(detail, 12.0, h / 2.0 + 13.0, w - 24.0, 13.0, Weight::Normal, self.colors.muted, Align::Center);
@@ -100,7 +100,7 @@ impl Pen<'_, '_> {
 }
 
 /// How much larger or smaller than usual to draw.
-fn factor(w: f64, h: f64, (usual_w, usual_h): (f64, f64)) -> f64 {
+pub(crate) fn factor(w: f64, h: f64, (usual_w, usual_h): (f64, f64)) -> f64 {
     (w / usual_w).min(h / usual_h).clamp(0.7, 1.6)
 }
 
@@ -183,7 +183,7 @@ pub struct Page {
     pub day: Option<Date>,
 }
 
-/// A part of a calendar tile that can be clicked.
+/// A part of a calendar or Recycle Bin tile that can be clicked.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Part {
     Back,
@@ -191,6 +191,15 @@ pub enum Part {
     /// The month, which goes back to today.
     Today,
     Day(Date),
+    /// Asks whether to empty the Recycle Bin.
+    Empty,
+    /// The answers to that.
+    Delete,
+    Cancel,
+    /// Puts back the item in this row.
+    Restore(usize),
+    /// Opens the Recycle Bin.
+    Open,
 }
 
 struct Grid {
@@ -261,6 +270,7 @@ pub fn turn(page: Page, part: Part, today: Date) -> Page {
         Part::Forward => Page { by: page.by + 1, day: None },
         Part::Today => Page::default(),
         Part::Day(d) => Page { day: (d != today).then_some(d), ..page },
+        _ => page,
     }
 }
 
@@ -458,6 +468,7 @@ pub fn metrics_shown<'a>(all: impl Iterator<Item = &'a Options>) -> [bool; Metri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::recycle;
     use crate::text::NoText;
     use crate::weather::{Moment, Sky};
 
@@ -496,6 +507,14 @@ mod tests {
             everywhere(|p| weather(p, now, if on { News::Here(&news) } else { News::Unset }, &o));
             everywhere(|p| calendar(p, now, Page { by: 2, day: Some(TODAY) }, Some(Part::Back), News::Here(&events), &o));
             everywhere(|p| system(p, &history, &o));
+        }
+        let item = |i: i64| recycle::Item { id: String::new(), name: "A".into(), sort: recycle::Sort::Picture, deleted: now - i * i * 900 };
+        let bin = recycle::Contents { count: 50, bytes: 1 << 40, items: (0..recycle::MOST as i64).map(item).collect() };
+        for bin in [bin, Default::default()] {
+            for (asking, over) in [(false, None), (true, None), (false, Some("A".to_string()))] {
+                let state = recycle::State { hot: Some(Part::Restore(1)), asking, over };
+                everywhere(|p| recycle::draw(p, now, News::Here(&bin), Some(now), &state, &Options::default()));
+            }
         }
         everywhere(|p| system(p, &History::default(), &Options::default()));
     }

@@ -28,6 +28,7 @@ pub enum Switch {
     Month,
     MondayFirst,
     Metric(Metric),
+    EmptyButton,
 }
 
 impl Switch {
@@ -37,6 +38,7 @@ impl Switch {
             Kind::Weather => vec![Switch::Celsius, Switch::Hourly, Switch::Hours24],
             Kind::Calendar => vec![Switch::Events, Switch::Month, Switch::MondayFirst, Switch::Hours24],
             Kind::System => Metric::ALL.map(Switch::Metric).to_vec(),
+            Kind::RecycleBin => vec![Switch::EmptyButton],
         }
     }
 
@@ -51,6 +53,7 @@ impl Switch {
             Switch::Month => "Whole month",
             Switch::MondayFirst => "Week starts on Monday",
             Switch::Metric(m) => m.name(),
+            Switch::EmptyButton => "Empty button",
         }
     }
 
@@ -65,6 +68,7 @@ impl Switch {
             Switch::Month => o.month,
             Switch::MondayFirst => o.monday_first,
             Switch::Metric(m) => o.metrics.contains(&m),
+            Switch::EmptyButton => o.empty_button,
         }
     }
 
@@ -78,6 +82,7 @@ impl Switch {
             Switch::Events => &mut o.events,
             Switch::Month => &mut o.month,
             Switch::MondayFirst => &mut o.monday_first,
+            Switch::EmptyButton => &mut o.empty_button,
             Switch::Metric(m) => {
                 let before = o.metrics.len();
                 o.metrics.retain(|x| *x != m);

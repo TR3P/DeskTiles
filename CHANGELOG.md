@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 — Recycle Bin tile
+
+- Add a Recycle Bin tile with the files you deleted last. Drag files or folders onto it to recycle them.
+- Put a file back with the arrow next to its name, or empty the bin. The tile asks before it empties.
+
 ## 0.1.1 — Tiles stay when DeskSpace starts
 
 - Fix tiles that disappeared when DeskSpace started, such as after updating it, until DeskTiles was started again. Windows makes a new wallpaper window at that moment, which covered them.

@@ -8,6 +8,7 @@ use desktiles_core::layout::{first_tiles, Area, Kind, Look, Metric, Options, Pla
 use desktiles_core::panel::{self, Panel};
 use desktiles_core::raster::Canvas;
 use desktiles_core::rect::Rect;
+use desktiles_core::recycle::{self, Contents, Item, Sort, State};
 use desktiles_core::stats::History;
 use desktiles_core::tiles::{self, News, Page, Palette, Pen};
 use desktiles_core::weather::{Moment, Sky, Weather};
@@ -19,6 +20,9 @@ struct Sample {
     weather: Weather,
     events: Vec<Occurrence>,
     history: History,
+    bin: Contents,
+    /// What a Recycle Bin tile is in the middle of.
+    state: State,
 }
 
 impl Sample {
@@ -32,6 +36,7 @@ impl Sample {
             m.day = i < 9;
             m
         });
+        let item = |name: &str, sort, back| Item { id: name.into(), name: name.into(), sort, deleted: now - back };
         let event = |from: i64, to: i64, title: &str| Occurrence { timed: true, start: day + from * 1800, end: day + to * 1800, title: title.into() };
         let mut history = History::default();
         for i in 0..60 {
@@ -47,6 +52,18 @@ impl Sample {
             weather: Weather::new(moment(now, 36.0, Sky::PartlyCloudy), hours.collect(), 0),
             events: vec![event(22, 23, "Team sync"), event(28, 30, "Project review")],
             history,
+            bin: Contents {
+                count: 23,
+                bytes: 1_503_238_553,
+                items: vec![
+                    item("Draft v2.docx", Sort::Document, 5 * 60),
+                    item("IMG_2041.jpg", Sort::Picture, 3600),
+                    item("Old project", Sort::Folder, 15 * 3600),
+                    item("Budget.xlsx", Sort::Sheet, 2 * DAY),
+                    item("Photos.zip", Sort::Archive, 9 * DAY),
+                ],
+            },
+            state: State::default(),
         }
     }
 
@@ -56,6 +73,10 @@ impl Sample {
             Kind::Weather => tiles::weather(p, self.now, News::Here(&self.weather), o),
             Kind::Calendar => tiles::calendar(p, self.now, Page::default(), None, News::Here(&self.events), o),
             Kind::System => tiles::system(p, &self.history, o),
+            Kind::RecycleBin => {
+                let lit = self.bin.items.iter().map(|i| i.deleted).max().filter(|t| *t == self.now);
+                recycle::draw(p, self.now, News::Here(&self.bin), lit, &self.state, o);
+            }
         }
     }
 }
@@ -144,7 +165,7 @@ pub fn save(name: &str) -> ExitCode {
     for t in first_tiles(700.0, 600.0, &full) {
         many.push(Tile { bounds: Area { x: t.bounds.x + 700.0, h: t.bounds.h + if t.kind == Kind::Calendar { 60.0 } else { 0.0 }, ..t.bounds }, ..t });
     }
-    let sizes = [(Kind::Clock, 120.0, MIN_HEIGHT), (Kind::Weather, 160.0, 110.0), (Kind::Calendar, 200.0, 160.0), (Kind::System, 180.0, 200.0), (Kind::Weather, 560.0, 220.0)];
+    let sizes = [(Kind::Clock, 120.0, MIN_HEIGHT), (Kind::Weather, 160.0, 110.0), (Kind::Calendar, 200.0, 160.0), (Kind::System, 180.0, 200.0), (Kind::Weather, 330.0, 220.0), (Kind::RecycleBin, 220.0, 160.0)];
     let mut x = 16.0;
     for (kind, w, h) in sizes {
         many.push(Tile { kind, bounds: Area::new(x, 680.0, w, h), options: options(), ..Default::default() });
@@ -165,8 +186,26 @@ pub fn save(name: &str) -> ExitCode {
         let mut px = vec![0; (w * h * 4) as usize];
         let view = Panel::new(kind, options(), None, Look::default(), dark);
         view.draw(&mut Canvas { px: &mut px, w, h, scale: 1.0 }, &mut paint::Ink);
-        ok &= write_bitmap(&format!("{name}-panel-{}.bmp", kind.name().to_lowercase()), w, h, &px).is_ok();
+        ok &= write_bitmap(&format!("{name}-panel-{}.bmp", kind.name().to_lowercase().replace(' ', "-")), w, h, &px).is_ok();
     }
+    // A Recycle Bin tile, while files are dragged onto it and when it asks.
+    let mut sample = Sample::new();
+    let states = [
+        State { hot: Some(tiles::Part::Restore(1)), ..Default::default() },
+        State { over: Some("Budget.xlsx".into()), ..Default::default() },
+        State { asking: true, ..Default::default() },
+    ];
+    let (tw, th) = Kind::RecycleBin.size();
+    let (w, h, scale) = (tw * 3.0 + 96.0, th + 48.0, 1.5);
+    let (pw, ph) = ((w * scale) as i32, (h * scale) as i32);
+    let (mut px, backdrops) = screen(pw, ph, &Look::default(), false, scale);
+    for (i, state) in states.into_iter().enumerate() {
+        sample.state = state;
+        let bounds = Area::new(24.0 + i as f64 * (tw + 24.0), 24.0, tw, th);
+        let tile = Tile { kind: Kind::RecycleBin, bounds, options: options(), ..Default::default() };
+        draw(&mut Canvas { px: &mut px, w: pw, h: ph, scale }, &sample, &backdrops, &Look::default(), &tile);
+    }
+    ok &= write_bitmap(&format!("{name}-recycle.bmp"), pw, ph, &px).is_ok();
     if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
