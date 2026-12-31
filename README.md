@@ -4,7 +4,7 @@ Clock, weather, calendar and system tiles for the Windows 11 desktop. DeskTiles 
 
 <img width="565" alt="Four tiles with the time, the weather, a calendar and the load of the PC" src="docs/tiles.png" />
 
-The current version is v0.1.0, a first preview that still needs testing on real Windows 11 PCs. The picture is drawn by the app itself, with made-up data. The app is written in Rust and uses Win32 directly, so it is a single small file without a browser or a runtime.
+The current version is v0.1.1, a first preview that still needs testing on real Windows 11 PCs. The picture is drawn by the app itself, with made-up data. The app is written in Rust and uses Win32 directly, so it is a single small file without a browser or a runtime.
 
 ## Tiles
 
@@ -40,7 +40,7 @@ Tiles snap to display edges and to each other, with the same guides as Spaces in
 
 ### Together with DeskSpace
 
-Both apps can run at the same time. Tiles treat Spaces like other tiles: they snap to them and can't cover them. If a Space is drawn or moved over a tile, the tile moves to the nearest free spot. It becomes smaller if there is no room for its full size, and stays in place if there is no room at all. The two apps have their own hotkeys, settings and icons. DeskTiles is the one with four tiles, one of them yellow.
+Both apps can run at the same time. Tiles treat Spaces like other tiles: they snap to them and can't cover them. If a Space is drawn or moved over a tile, the tile moves to the nearest free spot. It becomes smaller if there is no room for its full size, and stays in place if there is no room at all. Starting, closing or updating DeskSpace leaves the tiles in place, though they can blink for a moment when it starts. The two apps have their own hotkeys, settings and icons. DeskTiles is the one with four tiles, one of them yellow.
 
 ### Customize
 

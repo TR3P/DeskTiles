@@ -25,6 +25,7 @@ The automated tests cover the layout file, placement, drawing, weather and calen
 ## Next to DeskSpace
 - Start either app first, and both at sign-in. New tiles avoid the Spaces.
 - Drag a tile against and onto a Space: it snaps, and doesn't cover it. Move, resize and draw a Space over tiles: they move away once the mouse button is up.
+- With tiles showing, exit DeskSpace and start it again, also with another version of it. The tiles are back within a second.
 - Headers of Spaces, icons in Spaces, and both sets of hotkeys and menus keep working. Hide and show each app.
 - Fill the desktop with one Space: tiles stay visible and can still be dragged.
 
