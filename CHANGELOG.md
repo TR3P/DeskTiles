@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 — Tiles stay when DeskSpace starts
+
+- Fix tiles that disappeared when DeskSpace started, such as after updating it, until DeskTiles was started again. Windows makes a new wallpaper window at that moment, which covered them.
+
 ## 0.1.0 — First preview
 
 - Add Clock, Weather, Calendar and System tiles, drawn behind the desktop icons with the Glass, Matte and Outline styles of DeskSpace.

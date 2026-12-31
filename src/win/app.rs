@@ -378,6 +378,10 @@ impl App {
             self.refresh();
             return self.set_tick();
         }
+        if self.desktop.as_mut().is_some_and(Desktop::follow_wallpaper) {
+            // The new wallpaper covers the Tiles until they are put back above it.
+            self.sync(false);
+        }
         self.update_contents();
         self.watch_spaces();
         self.ticks = self.ticks.wrapping_add(1);
